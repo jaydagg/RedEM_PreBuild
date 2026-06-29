@@ -1,0 +1,128 @@
+$engine: 3
+$onesync: on
+name: RedEM PreBuild
+version: 1.0.0
+author: UP1 / Jalen
+description: RedM recipe for Wollffus RedEM 2023 Reboot PreBuild with RedEM resources, cfx-server-data resources, oxmysql, and database import.
+
+tasks:
+  # Prepare database first so failures happen early.
+  - action: connect_database
+
+  # Import the RedEM PreBuild SQL into the txAdmin-selected database.
+  - action: download_file
+    url: https://raw.githubusercontent.com/Wollffus/RedEM_PreBuild/main/RedEM_PreBuild.sql
+    path: ./tmp/RedEM_PreBuild.sql
+
+  - action: query_database
+    file: ./tmp/RedEM_PreBuild.sql
+
+  # Download required base CFX/RedM resources.
+  - action: download_github
+    src: https://github.com/Wollffus/cfx-server-data
+    ref: master
+    subpath: resources
+    dest: ./resources
+
+  # Download the RedEM PreBuild resources.
+  - action: download_github
+    src: https://github.com/Wollffus/RedEM_PreBuild
+    ref: main
+    subpath: RedEM_PreBuild/server-data/resources
+    dest: ./tmp/redem_prebuild_resources
+
+  - action: copy_path
+    src: ./tmp/redem_prebuild_resources/
+    dest: ./resources
+    overwrite: true
+
+  # Server icon from the original prebuild.
+  - action: download_file
+    url: https://raw.githubusercontent.com/Wollffus/RedEM_PreBuild/main/RedEM_PreBuild/server-data/ncrp.png
+    path: ./ncrp.png
+
+  # Clean txAdmin-compatible server.cfg.
+  - action: write_file
+    file: ./server.cfg
+    data: |
+      # =============================================================
+      # RedEM PreBuild RedM Server CFG
+      # txAdmin Recipe Build
+      # =============================================================
+
+      # Network / txAdmin placeholders
+      {{serverEndpoints}}
+      sv_maxclients {{maxClients}}
+      sv_licenseKey "{{svLicense}}"
+
+      # RedM
+      set gamename rdr3
+      sv_enforceGameBuild 1491
+      set steam_webApiKey "none"
+      sv_scriptHookAllowed 0
+      sv_endpointprivacy true
+      set resources_useSystemChat true
+
+      # Database
+      set es_enableCustomData 1
+      set mysql_connection_string "{{dbConnectionString}}"
+
+      # Server Identity
+      sv_hostname "{{serverName}} | RedEM PreBuild"
+      sets sv_projectName "{{serverName}}"
+      sets sv_projectDesc "RedM RedEM:RP 2023 Reboot PreBuild installed with txAdmin recipe."
+      sets tags "redm, roleplay, western, redem, redemrp, economy"
+      sets locale "en-US"
+      load_server_icon ncrp.png
+
+      # Admin Permissions
+      add_ace group.admin command allow
+      add_ace group.admin command.quit deny
+      {{addPrincipalsMaster}}
+
+      # Resources
+      exec resources.cfg
+
+  # Resource start order. RedEM order matters.
+  - action: write_file
+    file: ./resources.cfg
+    data: |
+      # =============================================================
+      # CFX / RedM Base
+      # =============================================================
+      ensure mapmanager
+      ensure chat
+      ensure spawnmanager
+      ensure sessionmanager-rdr3
+      ensure hardcap
+      ensure oxmysql
+
+      # =============================================================
+      # Voice
+      # =============================================================
+      ensure pma-voice
+
+      # =============================================================
+      # RedEM Base - keep this order
+      # =============================================================
+      ensure redem_roleplay
+      ensure redemrp_menu_base
+      ensure redemrp_menu
+      ensure redemrp_creator
+      ensure redemrp_charselect
+      ensure redemrp_respawn
+      ensure redemrp_inventory
+      ensure redemrp_status
+      ensure redemrp_notification
+      ensure redemrp_clothes_store
+
+      # =============================================================
+      # RedEM PreBuild extras
+      # =============================================================
+      ensure [redemrp]
+      ensure [maps]
+      ensure [others]
+      ensure [wolfhouse]
+
+  - action: remove_path
+    path: ./tmp
